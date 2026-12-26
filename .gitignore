@@ -1,0 +1,38 @@
+# Build outputs & packaged app bundles
+.build/
+dist/
+*.app/
+*.dylib
+*.swiftmodule
+*.swiftdoc
+*.swiftsourceinfo
+*.o
+*.dSYM/
+
+# Swift Package Manager & Xcode
+.swiftpm/
+Packages/
+Package.resolved
+xcuserdata/
+*.xcodeproj/project.xcworkspace/
+*.xcworkspace/xcuserdata/
+DerivedData/
+
+# macOS Finder & system files
+.DS_Store
+.AppleDouble
+.LSOverride
+._*
+
+# Editor / IDE settings
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# Local privacy-sensitive runtime / calibration data (never commit personal data)
+enrollment.json
+Recordings/
+*.log
+Rocky-diagnostics*.txt
