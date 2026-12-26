@@ -747,8 +747,14 @@ struct SetupView: View {
             if lessonVolumeDelta > 0.06 { lessonPassed = true }
             else { lessonFeedback = "Pinch detected — keep moving your hand up or down."; lessonFeedbackIsError = false }
         case (.seek, .seek(let dir)):
-            lessonFeedback = dir == .right ? "Swiped right (+10s)" : "Swiped left (-10s)"
+            lessonFeedback = dir == .right ? "Pinch-seek right (+\(settingsStore.settings.seekSeconds)s)" : "Pinch-seek left (-\(settingsStore.settings.seekSeconds)s)"
             lessonPassed = true
+        case (.seek, .pinchAxisLockedVertical):
+            lessonFeedback = "Locked to vertical volume — release pinch, re-pinch, and move horizontally left or right."
+            lessonFeedbackIsError = true
+        case (.seek, .notSure(.pinchNotClosed)):
+            lessonFeedback = "Touch your thumb and index fingertip together before moving sideways."
+            lessonFeedbackIsError = true
         case (.trackSkip, .trackSkip(let dir)):
             lessonFeedback = dir == .right ? "Pointed right (Next track)" : "Pointed left (Previous track)"
             lessonPassed = true
@@ -758,14 +764,14 @@ struct SetupView: View {
             else { lessonFeedback = "Two fingers detected — keep moving up or down."; lessonFeedbackIsError = false }
 
         // Specific confusion feedback (spec §3 step 6 & §5.2)
-        case (.play, .seek):
-            lessonFeedback = "That looked like a swipe. Try opening your hand without moving it sideways."
-            lessonFeedbackIsError = true
         case (.play, .notSure(.transitionMovedSideways)):
-            lessonFeedback = "That looked like a swipe. Open your hand while keeping it in one place."
+            lessonFeedback = "Keep your hand in one place while opening it."
             lessonFeedbackIsError = true
-        case (.pause, .volumeBegan):
+        case (.pause, .pinchEngaged), (.pause, .volumeBegan):
             lessonFeedback = "That looked like a pinch. Curl all four fingers into a fist to pause."
+            lessonFeedbackIsError = true
+        case (.volume, .pinchAxisLockedHorizontal):
+            lessonFeedback = "Locked to horizontal seek — release pinch, re-pinch, and move vertically up or down."
             lessonFeedbackIsError = true
         case (.volume, .notSure(.pinchNotClosed)):
             lessonFeedback = "I can see your hand, but your thumb needs to touch your index finger."
@@ -776,10 +782,7 @@ struct SetupView: View {
         case (.trackSkip, .notSure(.pointNotHorizontal)):
             lessonFeedback = "Point your index finger sideways (left or right), not straight up."
             lessonFeedbackIsError = true
-        case (.trackSkip, .seek):
-            lessonFeedback = "That looked like a swipe. Curl your other fingers and hold your index finger still pointing sideways."
-            lessonFeedbackIsError = true
-        case (.scroll, .volumeBegan):
+        case (.scroll, .pinchEngaged), (.scroll, .volumeBegan):
             lessonFeedback = "That looked like a pinch. Keep your thumb away and extend your index and middle fingers upward."
             lessonFeedbackIsError = true
         default:

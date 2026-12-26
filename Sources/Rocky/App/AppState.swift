@@ -46,6 +46,7 @@ final class AppState: ObservableObject {
     @Published private(set) var classifierReason: String = "idle"
     @Published private(set) var stablePose: HandPose = .unknown
     @Published private(set) var holdFraction: Double = 0
+    @Published private(set) var pinchDebug: PinchDebugInfo = PinchDebugInfo()
     @Published private(set) var lastActionLabel: String = ""
 
     /// Stream of live gesture events for Setup lessons and Practice Mode.
@@ -68,6 +69,7 @@ final class AppState: ObservableObject {
     private var scrollDirectionSign: Int = 0
     private var scrollIdleReset: DispatchWorkItem?
     private var lastTooDarkShown = Date.distantPast
+    private var pinchSeekRunningTotalSec: Int = 0
 
     var status: AppStatus {
         if !cameraAuthorized { return .permissionProblem("Camera permission needed") }
@@ -389,6 +391,7 @@ final class AppState: ObservableObject {
             classifierReason = classifier.lastReason
             stablePose = classifier.stablePose
             holdFraction = classifier.holdFraction
+            pinchDebug = classifier.pinchDebug
             if isEnrollmentActive {
                 trackerOutputSubject.send(output)
             }
@@ -468,12 +471,31 @@ final class AppState: ObservableObject {
                 break
             }
 
+        case .pinchEngaged:
+            pinchSeekRunningTotalSec = 0
+            Diagnostics.shared.log("pinch", "PinchEngaged dist=\(String(format: "%.2f", classifier.pinchDebug.pinchDistance))")
+            overlay.showPinchGrab()
+
+        case .pinchAxisLockedVertical:
+            Diagnostics.shared.log("pinch", "AxisLockedVertical (\(classifier.pinchDebug.axisDecision))")
+
+        case .pinchAxisLockedHorizontal:
+            pinchSeekRunningTotalSec = 0
+            Diagnostics.shared.log("pinch", "AxisLockedHorizontal (\(classifier.pinchDebug.axisDecision))")
+            overlay.showPinchSeek(totalSeconds: 0, direction: nil)
+
+        case .pinchReleased:
+            Diagnostics.shared.log("pinch", "NoPinch released (seekTotal=\(pinchSeekRunningTotalSec)s, volEvents=\(classifier.pinchDebug.volumeEventsEmitted))")
+            overlay.endPinch()
+
         case .seek(let dir):
             if actions.performSeek(dir, seconds: s.seekSeconds) {
-                let icon = dir == .right ? "forward.fill" : "backward.fill"
-                let text = dir == .right ? "+\(s.seekSeconds)s" : "-\(s.seekSeconds)s"
-                overlay.showFeedback(icon: icon, label: text, accent: .purple)
-                lastActionLabel = "Seek \(text)"
+                let delta = dir == .right ? s.seekSeconds : -s.seekSeconds
+                pinchSeekRunningTotalSec += delta
+                let totalText = pinchSeekRunningTotalSec > 0 ? "+\(pinchSeekRunningTotalSec)s" : "\(pinchSeekRunningTotalSec)s"
+                Diagnostics.shared.log("pinch", "seek emitted dir=\(dir.rawValue) step=\(delta)s runningTotal=\(totalText)")
+                overlay.showPinchSeek(totalSeconds: pinchSeekRunningTotalSec, direction: dir)
+                lastActionLabel = "Seek \(totalText)"
             } else {
                 overlay.showPermissionProblem("Accessibility access needed")
             }
@@ -500,6 +522,7 @@ final class AppState: ObservableObject {
 
         case .volumeChanged(let dy):
             let vol = actions.applyVolumeDelta(dy)
+            Diagnostics.shared.log("pinch", String(format: "volumeChanged dy=%.3f vol=%.0f%%", dy, vol * 100))
             overlay.showVolume(vol)
 
         case .volumeEnded:

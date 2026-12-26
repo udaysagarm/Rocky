@@ -143,7 +143,7 @@ enum GestureLesson: String, CaseIterable, Identifiable {
         case .play: return "Start with a closed hand, then open it without moving sideways."
         case .pause: return "Start with an open hand, then close all four fingers into a fist."
         case .volume: return "Pinch your thumb and index finger together, then move your hand up or down."
-        case .seek: return "With an open hand, make a quick swipe left to rewind or right to fast-forward."
+        case .seek: return "Pinch your thumb and index finger together, then move your pinched hand right to fast-forward or left to rewind. Moving up/down instead locks to volume."
         case .trackSkip: return "Point your index finger sideways (left or right) and hold briefly until the ring fills."
         case .scroll: return "Hold your index and middle fingers up together and move your hand up or down. Scrolls the window under your pointer."
         }
@@ -154,7 +154,7 @@ enum GestureLesson: String, CaseIterable, Identifiable {
         case .play: return "Closed hand → Open"
         case .pause: return "Open hand → Closed"
         case .volume: return "Pinch + move up/down"
-        case .seek: return "Open hand + swipe left/right"
+        case .seek: return "Pinch + move left/right"
         case .trackSkip: return "Point left/right + hold"
         case .scroll: return "Index & middle up + move"
         }
@@ -253,23 +253,30 @@ struct GestureLessonAnimationView: View {
             }
 
         case .seek:
-            // First half swipes right (+10s), second half swipes left (-10s)
-            let rightHalf = phase < 0.5
-            let local = (phase.truncatingRemainder(dividingBy: 0.5)) / 0.5   // 0...1
-            let moving = local > 0.25 && local < 0.65
-            let prog = max(0, min(1, (local - 0.25) / 0.35))
-            let xOff: CGFloat = reducedMotion ? 0 : (rightHalf ? (-30 + 60 * prog) : (30 - 60 * prog))
-            HStack(spacing: 24) {
-                VectorHandView(pose: .open, accent: .purple, size: 74)
-                    .offset(x: xOff)
-                VStack(spacing: 4) {
-                    Image(systemName: rightHalf ? "forward.fill" : "backward.fill")
-                        .font(.system(size: 26, weight: .bold))
-                        .foregroundStyle(.purple)
-                        .opacity(moving || prog >= 1 ? 1 : 0.3)
-                    Text(rightHalf ? "+10s" : "-10s")
-                        .font(.headline.monospacedDigit())
-                        .opacity(moving || prog >= 1 ? 1 : 0.35)
+            // 3-beat loop: (1) pinch & move right (+10s -> +20s), (2) pinch & move left (-10s),
+            // (3) diagonal movement showing axis lock choosing horizontal once horizontal dominates.
+            let beat = Int(phase * 3.0) % 3
+            let local = (phase * 3.0).truncatingRemainder(dividingBy: 1.0)
+            let prog = max(0, min(1, (local - 0.18) / 0.58))
+            let xOff: CGFloat = reducedMotion ? 0 : (beat == 0 ? (-24 + 48 * prog) : (beat == 1 ? (24 - 48 * prog) : (-16 + 38 * prog)))
+            let yOff: CGFloat = reducedMotion ? 0 : (beat == 2 ? (12 - 12 * prog) : 0)
+            let locked = prog > 0.35
+            HStack(spacing: 22) {
+                VectorHandView(pose: .pinch, accent: .purple, size: 74)
+                    .offset(x: xOff, y: yOff)
+                VStack(spacing: 6) {
+                    HStack(spacing: 6) {
+                        Image(systemName: "arrow.up.and.down")
+                            .font(.caption)
+                            .foregroundStyle(.secondary.opacity(locked ? 0.25 : 0.7))
+                        Image(systemName: beat == 1 ? "backward.fill" : "forward.fill")
+                            .font(.system(size: 24, weight: .bold))
+                            .foregroundStyle(.purple)
+                            .opacity(locked ? 1 : 0.45)
+                    }
+                    Text(beat == 0 ? (prog > 0.72 ? "+20s" : "+10s") : (beat == 1 ? "-10s" : (locked ? "Axis locked: Seek" : "Diagonal → waiting…")))
+                        .font(.subheadline.weight(.semibold).monospacedDigit())
+                        .foregroundStyle(locked ? .purple : .secondary)
                 }
             }
 

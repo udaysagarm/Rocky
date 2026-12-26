@@ -19,8 +19,8 @@ public enum GestureLabel: String, Codable, CaseIterable, Identifiable {
         case .play: return "Play (closed → open)"
         case .pause: return "Pause (open → closed)"
         case .volume: return "Volume (pinch + move)"
-        case .swipeLeft: return "Swipe Left (rewind)"
-        case .swipeRight: return "Swipe Right (fast-forward)"
+        case .swipeLeft: return "Pinch Left (rewind)"
+        case .swipeRight: return "Pinch Right (fast-forward)"
         case .pointLeft: return "Point Left (previous track)"
         case .pointRight: return "Point Right (next track)"
         case .scroll: return "Scroll (two fingers)"
@@ -33,8 +33,8 @@ public enum GestureLabel: String, Codable, CaseIterable, Identifiable {
         case .play: return "play"
         case .pause: return "pause"
         case .volume: return "volume"
-        case .swipeLeft: return "swipeL"
-        case .swipeRight: return "swipeR"
+        case .swipeLeft: return "seekL"
+        case .swipeRight: return "seekR"
         case .pointLeft: return "pointL"
         case .pointRight: return "pointR"
         case .scroll: return "scroll"
@@ -81,6 +81,10 @@ public struct RecordedEvent: Codable, Equatable {
         case .trackSkip(let d): self.init(kind: "trackSkip", detail: d.rawValue)
         case .holdProgress(let d, let p): self.init(kind: "holdProgress", detail: d.rawValue, value: p)
         case .holdCancelled: self.init(kind: "holdCancelled")
+        case .pinchEngaged: self.init(kind: "pinchEngaged")
+        case .pinchAxisLockedVertical: self.init(kind: "pinchAxisLockedVertical")
+        case .pinchAxisLockedHorizontal: self.init(kind: "pinchAxisLockedHorizontal")
+        case .pinchReleased: self.init(kind: "pinchReleased")
         case .volumeBegan: self.init(kind: "volumeBegan")
         case .volumeChanged(let dy): self.init(kind: "volumeChanged", value: dy)
         case .volumeEnded: self.init(kind: "volumeEnded")

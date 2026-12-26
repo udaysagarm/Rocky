@@ -85,29 +85,143 @@ do {
     check(!r.discrete.contains(.play), "very slow opening does not play", "\(r.discrete)")
 }
 
-print("Swipe (seek)")
+print("Pinch-seek & axis-lock state machine (9 required tests)")
+// Test 1: Pinch + move right emits fast-forward seek steps and zero volume events
 do {
     let r = Run()
-    r.hold(.open, 0.4, at: Vec2(0.3, 0.5)); r.move(.open, from: Vec2(0.3, 0.5), to: Vec2(0.7, 0.5), seconds: 0.2); r.hold(.open, 0.3, at: Vec2(0.7, 0.5))
-    check(r.discrete == [.seek(.right)], "fast swipe right → seek right", "\(r.discrete)")
+    r.hold(.pinch, 0.3, at: Vec2(0.35, 0.5))
+    r.move(.pinch, from: Vec2(0.35, 0.5), to: Vec2(0.55, 0.5), seconds: 0.7)
+    r.hold(.open, 0.3, at: Vec2(0.55, 0.5))
+    let seeks = r.events.compactMap { if case .seek(let d) = $0 { return d } else { return nil } }
+    let volCount = r.events.filter { if case .volumeChanged = $0 { return true }; return $0 == .volumeBegan }.count
+    check(!seeks.isEmpty && seeks.allSatisfy { $0 == .right } && volCount == 0,
+          "1. Pinch + move right emits fast-forward seek steps and zero volume events", "seeks=\(seeks) vol=\(volCount)")
 }
+// Test 2: Pinch + move left emits rewind seek steps and zero volume events
 do {
     let r = Run()
-    r.hold(.open, 0.4, at: Vec2(0.7, 0.5)); r.move(.open, from: Vec2(0.7, 0.5), to: Vec2(0.3, 0.5), seconds: 0.2); r.hold(.open, 0.3, at: Vec2(0.3, 0.5))
-    check(r.discrete == [.seek(.left)], "fast swipe left → seek left", "\(r.discrete)")
+    r.hold(.pinch, 0.3, at: Vec2(0.65, 0.5))
+    r.move(.pinch, from: Vec2(0.65, 0.5), to: Vec2(0.45, 0.5), seconds: 0.7)
+    r.hold(.open, 0.3, at: Vec2(0.45, 0.5))
+    let seeks = r.events.compactMap { if case .seek(let d) = $0 { return d } else { return nil } }
+    let volCount = r.events.filter { if case .volumeChanged = $0 { return true }; return $0 == .volumeBegan }.count
+    check(!seeks.isEmpty && seeks.allSatisfy { $0 == .left } && volCount == 0,
+          "2. Pinch + move left emits rewind seek steps and zero volume events", "seeks=\(seeks) vol=\(volCount)")
 }
+// Test 3: Pinch + move up/down changes volume and emits zero seek events
 do {
     let r = Run()
-    r.hold(.open, 0.4, at: Vec2(0.3, 0.5)); r.move(.open, from: Vec2(0.3, 0.5), to: Vec2(0.7, 0.5), seconds: 1.5)
-    check(r.discrete.isEmpty, "slow repositioning does not seek", "\(r.discrete)")
+    r.hold(.pinch, 0.3, at: Vec2(0.5, 0.4))
+    r.move(.pinch, from: Vec2(0.5, 0.4), to: Vec2(0.5, 0.7), seconds: 0.6)
+    r.move(.pinch, from: Vec2(0.5, 0.7), to: Vec2(0.5, 0.45), seconds: 0.5)
+    r.hold(.open, 0.3, at: Vec2(0.5, 0.45))
+    let volEvents = r.events.compactMap { if case .volumeChanged(let d) = $0 { return d } else { return nil } }
+    let seeks = r.events.filter { if case .seek = $0 { return true }; return false }
+    check(r.count(.volumeBegan) == 1 && !volEvents.isEmpty && seeks.isEmpty,
+          "3. Pinch + move up/down changes volume and emits zero seek events", "volCount=\(volEvents.count) seeks=\(seeks)")
 }
+// Test 4: Diagonal pinch movement inside the ambiguity ratio emits nothing until one axis dominates
 do {
     let r = Run()
-    r.hold(.open, 0.4, at: Vec2(0.3, 0.5))
-    r.move(.open, from: Vec2(0.3, 0.5), to: Vec2(0.7, 0.5), seconds: 0.2)
-    r.move(.open, from: Vec2(0.7, 0.5), to: Vec2(0.3, 0.5), seconds: 0.25)
-    r.hold(.open, 0.4, at: Vec2(0.3, 0.5))
-    check(r.discrete == [.seek(.right)], "return stroke is not a second swipe", "\(r.discrete)")
+    r.hold(.pinch, 0.3, at: Vec2(0.4, 0.4))
+    // Move strictly 45° diagonal (ratio = 1.0 < 1.4): must stay PinchEngaged and emit no seek/volume
+    r.move(.pinch, from: Vec2(0.4, 0.4), to: Vec2(0.48, 0.48), seconds: 0.4)
+    let stateMid = r.c.pinchState
+    let emittedMid = r.events.filter {
+        switch $0 { case .seek, .volumeBegan, .volumeChanged: return true; default: return false }
+    }
+    // Now continue purely horizontally so |dx| dominates |dy| (>= 1.4x)
+    r.move(.pinch, from: Vec2(0.48, 0.48), to: Vec2(0.68, 0.48), seconds: 0.6)
+    let lockedLater = (r.c.pinchState == .axisLockedHorizontal)
+    let seeksLater = r.events.filter { $0 == .seek(.right) }.count
+    check(stateMid == .pinchEngaged && emittedMid.isEmpty && lockedLater && seeksLater >= 1,
+          "4. Diagonal pinch inside ambiguity ratio emits nothing until one axis dominates",
+          "mid=\(stateMid) emittedMid=\(emittedMid) lockedLater=\(lockedLater) seeks=\(seeksLater)")
+}
+// Test 5: After horizontal lock, vertical movement does not change volume; after vertical lock, horizontal movement does not seek
+do {
+    let rH = Run()
+    rH.hold(.pinch, 0.3, at: Vec2(0.35, 0.5))
+    rH.move(.pinch, from: Vec2(0.35, 0.5), to: Vec2(0.50, 0.5), seconds: 0.4)   // locks horizontal
+    rH.move(.pinch, from: Vec2(0.50, 0.5), to: Vec2(0.50, 0.80), seconds: 0.6)  // big vertical move while locked horizontal
+    let volAfterH = rH.events.filter { if case .volumeChanged = $0 { return true }; return $0 == .volumeBegan }.count
+
+    let rV = Run()
+    rV.hold(.pinch, 0.3, at: Vec2(0.5, 0.35))
+    rV.move(.pinch, from: Vec2(0.5, 0.35), to: Vec2(0.5, 0.55), seconds: 0.4)   // locks vertical
+    rV.move(.pinch, from: Vec2(0.5, 0.55), to: Vec2(0.85, 0.55), seconds: 0.6)  // big horizontal move while locked vertical
+    let seekAfterV = rV.events.filter { if case .seek = $0 { return true }; return false }.count
+
+    check(rH.c.pinchState == .axisLockedHorizontal && volAfterH == 0 &&
+          rV.c.pinchState == .axisLockedVertical && seekAfterV == 0,
+          "5. Axis lock prevents cross-axis leakage (H ignores vertical; V ignores horizontal)",
+          "H=\(rH.c.pinchState) volAfterH=\(volAfterH) V=\(rV.c.pinchState) seekAfterV=\(seekAfterV)")
+}
+// Test 6: Releasing and re-pinching resets axis lock and accumulator (clutching works)
+do {
+    let r = Run()
+    // First pinch: lock horizontal and seek right
+    r.hold(.pinch, 0.3, at: Vec2(0.35, 0.5))
+    r.move(.pinch, from: Vec2(0.35, 0.5), to: Vec2(0.50, 0.5), seconds: 0.5)
+    // Release pinch
+    r.hold(.open, 0.35, at: Vec2(0.50, 0.5))
+    let stateAfterRelease = r.c.pinchState
+    // Re-pinch and move vertically -> must lock vertical cleanly!
+    r.hold(.pinch, 0.3, at: Vec2(0.50, 0.40))
+    r.move(.pinch, from: Vec2(0.50, 0.40), to: Vec2(0.50, 0.65), seconds: 0.5)
+    let stateSecondPinch = r.c.pinchState
+    let gotVol = r.events.contains { if case .volumeChanged = $0 { return true }; return false }
+    check(stateAfterRelease == .noPinch && stateSecondPinch == .axisLockedVertical && gotVol && r.count(.pinchReleased) >= 1,
+          "6. Releasing and re-pinching resets axis lock and accumulator (clutching works)",
+          "afterRel=\(stateAfterRelease) second=\(stateSecondPinch) gotVol=\(gotVol)")
+}
+// Test 7: Open-hand swipe emits no seek; point left/right emits track skip only, never seek
+do {
+    let rSwipe = Run()
+    rSwipe.hold(.open, 0.4, at: Vec2(0.25, 0.5))
+    rSwipe.move(.open, from: Vec2(0.25, 0.5), to: Vec2(0.75, 0.5), seconds: 0.2)
+    rSwipe.hold(.open, 0.3, at: Vec2(0.75, 0.5))
+    rSwipe.move(.open, from: Vec2(0.75, 0.5), to: Vec2(0.25, 0.5), seconds: 0.2)
+    let swipeSeeks = rSwipe.events.filter { if case .seek = $0 { return true }; return false }
+
+    let rPoint = Run()
+    rPoint.hold(.pointRight, 0.8)
+    rPoint.hold(.open, 0.3)
+    rPoint.hold(.pointLeft, 0.8)
+    let pointSeeks = rPoint.events.filter { if case .seek = $0 { return true }; return false }
+    let pointSkips = rPoint.events.filter { if case .trackSkip = $0 { return true }; return false }
+
+    check(swipeSeeks.isEmpty && pointSeeks.isEmpty && pointSkips == [.trackSkip(.right), .trackSkip(.left)],
+          "7. Open-hand swipe emits no seek; point left/right emits track skip only, never seek",
+          "swipeSeeks=\(swipeSeeks) pointSeeks=\(pointSeeks) pointSkips=\(pointSkips)")
+}
+// Test 8: Widening/narrowing pinch without hand movement emits nothing
+do {
+    let r = Run()
+    r.hold(.pinch, 0.3, at: Vec2(0.5, 0.5))
+    // Vary thumb-tip distance without moving the palm centre
+    for i in 0..<24 {
+        var hf = SyntheticHand.frame(.pinch, center: Vec2(0.5, 0.5), t: r.t)
+        let extra = (i % 2 == 0) ? 0.005 : 0.025
+        if let idx = hf.joints[.indexTip] {
+            hf.joints[.thumbTip] = idx + Vec2(-extra, -extra)
+        }
+        r.feed(hf)
+    }
+    let actions = r.events.filter {
+        switch $0 { case .seek, .volumeChanged, .play, .pause, .trackSkip: return true; default: return false }
+    }
+    check(actions.isEmpty, "8. Widening/narrowing pinch without hand movement emits nothing", "\(actions)")
+}
+// Test 9: Mirroring — user's hand moving to user's right (+x after mirroring correction) fast-forwards, not rewinds
+do {
+    let r = Run()
+    // After HandTracker's mirrorX = true correction, user's right is increasing x (0.35 -> 0.60)
+    r.hold(.pinch, 0.3, at: Vec2(0.35, 0.5))
+    r.move(.pinch, from: Vec2(0.35, 0.5), to: Vec2(0.60, 0.5), seconds: 0.7)
+    let seeks = r.events.compactMap { if case .seek(let d) = $0 { return d } else { return nil } }
+    check(!seeks.isEmpty && seeks.first == .right && !seeks.contains(.left),
+          "9. Mirroring: hand moving to user's right fast-forwards (.right), not rewinds", "seeks=\(seeks)")
 }
 
 print("Point and hold (track skip)")
@@ -127,21 +241,8 @@ do {
     r.hold(.pointRight, 0.2); r.hold(.open, 0.4)
     check(r.discrete.isEmpty && r.events.contains(.holdCancelled), "relaxing the point cancels the hold", "\(r.discrete)")
 }
-do {
-    let r = Run()
-    r.move(.pointRight, from: Vec2(0.3, 0.5), to: Vec2(0.55, 0.5), seconds: 1.5)
-    check(!r.discrete.contains(.seek(.right)) && !r.discrete.contains(.seek(.left)), "slowly drifting point is not a swipe", "\(r.discrete)")
-}
 
-print("Pinch volume")
-do {
-    let r = Run()
-    r.hold(.pinch, 0.3, at: Vec2(0.5, 0.4)); r.move(.pinch, from: Vec2(0.5, 0.4), to: Vec2(0.5, 0.7), seconds: 0.6); r.hold(.open, 0.4, at: Vec2(0.5, 0.7))
-    let up = r.events.reduce(0.0) { if case .volumeChanged(let d) = $1 { return $0 + d }; return $0 }
-    check(r.count(.volumeBegan) == 1 && r.count(.volumeEnded) == 1, "pinch begins and ends one volume gesture", "\(r.events.filter { $0 == .volumeBegan || $0 == .volumeEnded })")
-    check(up > 0.15, "moving pinch up raises volume", "sum \(up)")
-    check(r.discrete.isEmpty, "no discrete gesture fires during/after pinch", "\(r.discrete)")
-}
+print("Pinch stillness check")
 do {
     let r = Run()
     r.hold(.pinch, 0.3); r.hold(.pinch, 0.5)
@@ -275,11 +376,11 @@ do {
         return f
     }
 
-    func swipeRightFrames() -> [HandFrame?] {
+    func pinchSeekRightFrames() -> [HandFrame?] {
         var f: [HandFrame?] = []; var t = 0.0
-        for _ in 0..<12 { f.append(SyntheticHand.frame(.open, center: Vec2(0.3, 0.5), t: t)); t += dt }
-        for i in 0...6 { f.append(SyntheticHand.frame(.open, center: Vec2(0.3, 0.5).lerp(to: Vec2(0.7, 0.5), Double(i) / 6.0), t: t)); t += dt }
-        for _ in 0..<10 { f.append(SyntheticHand.frame(.open, center: Vec2(0.7, 0.5), t: t)); t += dt }
+        for _ in 0..<10 { f.append(SyntheticHand.frame(.pinch, center: Vec2(0.35, 0.5), t: t)); t += dt }
+        for i in 0...18 { f.append(SyntheticHand.frame(.pinch, center: Vec2(0.35, 0.5).lerp(to: Vec2(0.58, 0.5), Double(i) / 18.0), t: t)); t += dt }
+        for _ in 0..<8 { f.append(SyntheticHand.frame(.open, center: Vec2(0.58, 0.5), t: t)); t += dt }
         return f
     }
 
@@ -296,8 +397,8 @@ do {
     check(decoded.frames.count == playRec.frames.count && decoded.label == .play && decoded.formatVersion == 1,
           "LandmarkRecording JSON round-trip preserves frames and metadata")
 
-    // 2. Evaluator correctness: 1 true play, 1 mislabelled play (actually swipeRight -> confusion pair!), 1 negative clip with 0 false activations, 1 negative clip with 1 false activation
-    let wrongRec = LandmarkRecording(sessionId: "synth-s1", label: .play, frames: makeRecordedFrames(swipeRightFrames()))
+    // 2. Evaluator correctness: 1 true play, 1 mislabelled play (actually pinch-seek right -> confusion!), 1 negative clip with 0 false activations, 1 negative clip with 1 false activation
+    let wrongRec = LandmarkRecording(sessionId: "synth-s1", label: .play, frames: makeRecordedFrames(pinchSeekRightFrames()))
     let negClean = LandmarkRecording(sessionId: "synth-s1", label: .none, frames: makeRecordedFrames(idleNegativeFrames(seconds: 30)))
     let negFalse = LandmarkRecording(sessionId: "synth-s1", label: .none, frames: makeRecordedFrames(playFrames()))
 

@@ -30,14 +30,29 @@ public struct GestureThresholds: Codable, Equatable {
     /// Curled finger stays curled until ratio rises above this (hysteresis).
     public var fingerCurledExit: Double = 1.28
 
-    // MARK: Thumb / pinch (distance thumb tip ↔ index tip, in scale units)
+    // MARK: Thumb / pinch grab & axis-lock (Volume vertical / Seek horizontal)
 
-    /// Pinch engages below this. Raise if pinches are missed; lower if near-touches trigger volume.
+    /// Pinch engages when thumb-tip ↔ index-tip distance (in hand-scale units) drops below this.
+    /// Raise if pinches are missed; lower if near-touches trigger a grab.
     public var pinchEngage: Double = 0.30
-    /// Pinch releases above this (hysteresis). Raise if volume drops out mid-adjustment.
+    /// Pinch releases when thumb-tip ↔ index-tip distance rises above this (hysteresis).
+    /// Raise if volume or seek drops out mid-adjustment.
     public var pinchRelease: Double = 0.45
     /// A "near miss" pinch (for the "thumb needs to touch your index finger" hint) is below this.
     public var pinchNearMiss: Double = 0.60
+    /// Consecutive frames the pinch pose must remain stable before entering PinchEngaged.
+    public var pinchStabilityFrames: Int = 5
+    /// Movement radius from the pinch anchor (in hand-scale units) ignored before deciding axis lock.
+    /// Raise if tiny hand tremors lock an axis too early; lower if grab feels sluggish.
+    public var pinchDeadZoneScale: Double = 0.25
+    /// Axis dominance ratio: |dx| must be ≥ ratio * |dy| for horizontal seek lock,
+    /// or |dy| ≥ ratio * |dx| for vertical volume lock. Diagonal movement inside this band stays undecided.
+    public var pinchAxisDominanceRatio: Double = 1.4
+    /// Horizontal travel (in hand-scale units) required while locked horizontal to emit one seek step.
+    /// Raise for fewer/slower steps; lower for faster scrubbing.
+    public var pinchSeekStepScale: Double = 0.45
+    /// Minimum seconds between consecutive horizontal pinch-seek events (rate limit).
+    public var pinchSeekMinInterval: Double = 0.28
 
     // MARK: Pose stability
 
@@ -141,8 +156,8 @@ public struct GestureThresholds: Codable, Equatable {
         let s = max(0, min(1, sensitivity))
         // factor: 1.3 at s=0 (stricter), 1.0 at 0.5, 0.75 at s=1 (looser)
         let f = s < 0.5 ? 1.3 - 0.6 * s : 1.0 - 0.5 * (s - 0.5)
-        t.swipeMinDistance *= f
-        t.swipeMinSpeed *= f
+        t.pinchDeadZoneScale *= f
+        t.pinchSeekStepScale *= f
         t.transitionStartHold *= f
         t.transitionWindow /= f          // looser → more time allowed
         t.transitionMaxMove /= f

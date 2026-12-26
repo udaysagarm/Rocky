@@ -10,6 +10,8 @@ enum OverlayMode: Equatable {
     case handTracked(pose: HandPose)
     case holdProgress(direction: RockyCore.HorizontalDirection, progress: Double)
     case feedback(icon: String, label: String, accent: FeedbackAccent, pose: HandPose?)
+    case pinchGrab
+    case pinchSeek(totalSeconds: Int, direction: RockyCore.HorizontalDirection?)
     case volume(level: Double)
     case scroll(direction: Int)   // -1 down, 0 neutral, +1 up
     case notSure(message: String)
@@ -99,6 +101,8 @@ final class OverlayController {
     func showSearching(showHint: Bool) {
         guard panel?.isVisible == true else { return }
         if case .feedback = model.mode { return }
+        if case .pinchGrab = model.mode { return }
+        if case .pinchSeek = model.mode { return }
         if case .volume = model.mode { return }
         if case .scroll = model.mode { return }
         model.mode = .searching(showHint: showHint)
@@ -108,6 +112,8 @@ final class OverlayController {
         guard panel?.isVisible == true else { return }
         model.autoOffRemaining = nil
         if case .feedback = model.mode { return }
+        if case .pinchGrab = model.mode { return }
+        if case .pinchSeek = model.mode { return }
         if case .volume = model.mode { return }
         if case .scroll = model.mode { return }
         model.mode = .handTracked(pose: pose)
@@ -128,6 +134,34 @@ final class OverlayController {
             guard let self else { return }
             if case .feedback = self.model.mode {
                 self.model.mode = .handTracked(pose: .unknown)
+            }
+        }
+    }
+
+    func showPinchGrab() {
+        ensurePanel()
+        presentPanel()
+        returnToListeningWork?.cancel()
+        model.autoOffRemaining = nil
+        model.mode = .pinchGrab
+    }
+
+    func showPinchSeek(totalSeconds: Int, direction: RockyCore.HorizontalDirection?) {
+        ensurePanel()
+        presentPanel()
+        returnToListeningWork?.cancel()
+        model.autoOffRemaining = nil
+        model.mode = .pinchSeek(totalSeconds: totalSeconds, direction: direction)
+    }
+
+    func endPinch() {
+        scheduleReturn(after: 0.65) { [weak self] in
+            guard let self else { return }
+            switch self.model.mode {
+            case .pinchGrab, .pinchSeek, .volume:
+                self.model.mode = .handTracked(pose: .unknown)
+            default:
+                break
             }
         }
     }

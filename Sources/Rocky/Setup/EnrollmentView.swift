@@ -252,8 +252,8 @@ struct EnrollmentView: View {
         case .play: return "Hold a closed fist briefly, then open your hand smoothly."
         case .pause: return "Hold an open hand briefly, then close all four fingers into a fist."
         case .volume: return "Pinch thumb and index finger together and move up and down."
-        case .swipeLeft: return "With an open hand, swipe crisply to your left."
-        case .swipeRight: return "With an open hand, swipe crisply to your right."
+        case .swipeLeft: return "Pinch thumb and index finger together, then move your pinched hand left."
+        case .swipeRight: return "Pinch thumb and index finger together, then move your pinched hand right."
         case .pointLeft: return "Extend your index finger pointing to your left and hold still."
         case .pointRight: return "Extend your index finger pointing to your right and hold still."
         case .scroll: return "Hold index and middle fingers up together and move up and down."
@@ -278,7 +278,7 @@ struct EnrollmentView: View {
         case .play: return .open
         case .pause: return .fist
         case .volume: return .pinch
-        case .swipeLeft, .swipeRight: return .open
+        case .swipeLeft, .swipeRight: return .pinch
         case .pointLeft: return .pointLeft
         case .pointRight: return .pointRight
         case .scroll: return .twoFinger
@@ -325,13 +325,13 @@ struct EnrollmentView: View {
 
         guard let hand = output.hand, let vec = LandmarkNormalizer.poseFeatureVector(from: hand) else { return }
 
-        // For swipes, require visible horizontal motion before accepting the sample
+        // For horizontal pinch-seek, require visible horizontal motion while pinched before accepting
         if currentLabel == .swipeLeft || currentLabel == .swipeRight {
             if let firstHand = recentFrames.first(where: { !$0.joints.isEmpty })?.asHandFrame() {
-                let dx = hand.center.x - firstHand.center.x
+                let dxNorm = (hand.center.x - firstHand.center.x) / max(hand.scale, 0.05)
                 let expectedSign: Double = (currentLabel == .swipeRight) ? 1.0 : -1.0
-                if dx * expectedSign < thresholds.swipeMinDistance * 0.5 {
-                    statusMessage = "Make a brisk swipe \(currentLabel == .swipeRight ? "right" : "left") — that was too slow."
+                if dxNorm * expectedSign < thresholds.pinchDeadZoneScale {
+                    statusMessage = "Pinch and move your hand clearly to your \(currentLabel == .swipeRight ? "right" : "left")."
                     statusIsError = true
                     return
                 }

@@ -26,7 +26,9 @@ struct CameraPreviewView: View {
                     reason: appState.classifierReason,
                     quality: appState.latestQuality,
                     brightness: appState.latestBrightness,
-                    thresholds: appState.settingsStore.settings.thresholds
+                    thresholds: appState.settingsStore.settings.thresholds,
+                    pinchDebug: appState.pinchDebug,
+                    seekSeconds: appState.settingsStore.settings.seekSeconds
                 )
             }
         }
@@ -111,6 +113,8 @@ struct HandJointDebugOverlay: View {
     let quality: TrackingQuality
     let brightness: Double
     let thresholds: GestureThresholds
+    let pinchDebug: PinchDebugInfo
+    let seekSeconds: Int
 
     private static let bones: [(JointName, JointName)] = [
         (.wrist, .thumbCMC), (.thumbCMC, .thumbMP), (.thumbMP, .thumbIP), (.thumbIP, .thumbTip),
@@ -158,10 +162,15 @@ struct HandJointDebugOverlay: View {
                                 f.fingerRatios[1], short(f.fingerStates[1]),
                                 f.fingerRatios[2], short(f.fingerStates[2]),
                                 f.fingerRatios[3], short(f.fingerStates[3])))
-                    Text(String(format: "PINCH: %.2f (enter<%.2f)  VEL: (%.2f, %.2f)  IDX_DIR: (%.2f, %.2f)",
-                                f.pinchDistance, thresholds.pinchEngage,
-                                f.velocity.x, f.velocity.y,
-                                f.indexDirection.x, f.indexDirection.y))
+                    Text(String(format: "PINCH STATE: %@   DIST: %.2f (enter<%.2f rel>%.2f)",
+                                pinchDebug.state.rawValue, f.pinchDistance, thresholds.pinchEngage, thresholds.pinchRelease))
+                    Text(String(format: "ANCHOR dX/dY (scale): dx=%+.2f  dy=%+.2f   RATIO: %.2f (need>=%.2f)",
+                                pinchDebug.anchorDxNorm, pinchDebug.anchorDyNorm, pinchDebug.axisDominanceRatio, thresholds.pinchAxisDominanceRatio))
+                    Text("AXIS LOCK: \(pinchDebug.axisDecision)")
+                    let lastSeekStr = pinchDebug.lastSeekDirection.map { $0 == .right ? "+\(seekSeconds)s R" : "-\(seekSeconds)s L" } ?? "none"
+                    Text(String(format: "SEEK ACCUM: %+.2f / %.2f  SEEK EV: %d (%@)  VOL EV: %d",
+                                pinchDebug.seekAccumulatorNorm, thresholds.pinchSeekStepScale,
+                                pinchDebug.seekStepsEmitted, lastSeekStr, pinchDebug.volumeEventsEmitted))
                 } else {
                     Text(String(format: "NO HAND  luma=%.2f", brightness))
                 }

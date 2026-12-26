@@ -281,7 +281,7 @@ struct PracticeModeView: View {
         case .play: return .open
         case .pause: return .fist
         case .volume: return .pinch
-        case .seek: return .open
+        case .seek: return .pinch
         case .trackSkip: return .pointRight
         case .scroll: return .twoFinger
         }
@@ -295,17 +295,26 @@ struct PracticeModeView: View {
         case .pause:
             if testAreaEnabled { playing = false }
             appendLog("PAUSE")
+        case .pinchEngaged:
+            appendLog("PINCH ENGAGED (axis undecided)")
+        case .pinchAxisLockedVertical:
+            appendLog("PINCH AXIS LOCKED: VERTICAL (volume)")
+        case .pinchAxisLockedHorizontal:
+            appendLog("PINCH AXIS LOCKED: HORIZONTAL (seek)")
+        case .pinchReleased:
+            appendLog("PINCH RELEASED -> NoPinch")
         case .seek(let dir):
             let s = settingsStore.settings.seekSeconds * (dir == .right ? 1 : -1)
             if testAreaEnabled { positionSec = max(0, min(180, positionSec + s)) }
-            appendLog("SEEK \(s > 0 ? "+\(s)s" : "\(s)s")")
+            appendLog("SEEK \(dir == .right ? "RIGHT" : "LEFT") \(s > 0 ? "+\(s)s" : "\(s)s") (volEv=\(appState.pinchDebug.volumeEventsEmitted))")
         case .trackSkip(let dir):
             if testAreaEnabled { trackIdx = (trackIdx + (dir == .right ? 1 : tracks.count - 1)) % tracks.count }
             appendLog(dir == .right ? "NEXT TRACK" : "PREVIOUS TRACK")
         case .volumeChanged(let dy):
             if testAreaEnabled { volume = max(0, min(1, volume + dy * 1.6)) }
+            appendLog(String(format: "VOLUME %+.0f%% (seekEv=%d)", dy * 160, appState.pinchDebug.seekStepsEmitted))
         case .volumeBegan:
-            appendLog("VOLUME pinch began")
+            appendLog("VOLUME began")
         case .scrollChanged(let dy):
             if testAreaEnabled {
                 let sign: CGFloat = settingsStore.settings.invertScroll ? 1 : -1

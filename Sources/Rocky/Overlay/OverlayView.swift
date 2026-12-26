@@ -132,8 +132,38 @@ struct OverlayView: View {
                     .font(.system(size: 20, weight: .bold))
                     .foregroundStyle(accent.color)
             }
+        case .pinchGrab:
+            HStack(spacing: 8) {
+                VectorHandView(pose: .pinch, filled: true, accent: .accentColor, size: 28)
+                VStack(spacing: 2) {
+                    Image(systemName: "arrow.up.and.down").font(.system(size: 11, weight: .bold)).foregroundStyle(.blue)
+                    Image(systemName: "arrow.left.and.right").font(.system(size: 11, weight: .bold)).foregroundStyle(.purple)
+                }
+            }
+        case .pinchSeek(let total, let dir):
+            HStack(spacing: 8) {
+                // Dimmed vertical axis hint + highlighted horizontal seek chevrons
+                Image(systemName: "arrow.up.and.down")
+                    .font(.system(size: 11))
+                    .foregroundStyle(.secondary.opacity(0.32))
+                Image(systemName: dir == .left ? "backward.fill" : (dir == .right ? "forward.fill" : "arrow.left.and.right"))
+                    .font(.system(size: 18, weight: .bold))
+                    .foregroundStyle(.purple)
+                // Mini timeline bar
+                ZStack(alignment: .center) {
+                    Capsule().fill(Color.primary.opacity(0.14)).frame(width: 64, height: 6)
+                    Capsule()
+                        .fill(Color.purple)
+                        .frame(width: min(32, max(8, CGFloat(abs(total)) * 0.9)), height: 6)
+                        .offset(x: total == 0 ? 0 : (total > 0 ? 12 : -12))
+                }
+            }
         case .volume(let level):
             HStack(spacing: 8) {
+                // Dimmed horizontal seek hint + highlighted vertical volume bar
+                Image(systemName: "arrow.left.and.right")
+                    .font(.system(size: 11))
+                    .foregroundStyle(.secondary.opacity(0.32))
                 Image(systemName: level <= 0.01 ? "speaker.slash.fill" : (level < 0.5 ? "speaker.wave.1.fill" : "speaker.wave.3.fill"))
                     .font(.system(size: 18, weight: .semibold))
                     .foregroundStyle(.blue)
@@ -196,6 +226,18 @@ struct OverlayView: View {
             }
         case .feedback(_, let label, _, _):
             Text(label).font(.system(size: 14, weight: .semibold))
+        case .pinchGrab:
+            VStack(alignment: .leading, spacing: 1) {
+                Text("Grabbed").font(.system(size: 13, weight: .semibold))
+                Text("Up/down: volume · Left/right: seek").font(.system(size: 10)).foregroundStyle(.secondary)
+            }
+        case .pinchSeek(let total, _):
+            VStack(alignment: .leading, spacing: 1) {
+                Text(total == 0 ? "Seek ready" : (total > 0 ? "+\(total)s" : "\(total)s"))
+                    .font(.system(size: 14, weight: .bold).monospacedDigit())
+                    .foregroundStyle(.purple)
+                Text("Horizontal locked").font(.system(size: 10)).foregroundStyle(.secondary)
+            }
         case .volume(let level):
             Text("\(Int(round(level * 100)))%")
                 .font(.system(size: 13, weight: .semibold).monospacedDigit())

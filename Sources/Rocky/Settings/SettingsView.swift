@@ -215,7 +215,7 @@ struct SettingsView: View {
                         .font(.caption).foregroundStyle(.secondary)
                 }
 
-                Picker("Seek amount (swipe left / right)", selection: $settingsStore.settings.seekSeconds) {
+                Picker("Seek amount (pinch left / right)", selection: $settingsStore.settings.seekSeconds) {
                     Text("5 seconds").tag(5)
                     Text("10 seconds").tag(10)
                     Text("15 seconds").tag(15)
